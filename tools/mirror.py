@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """sudoremove.com 의 AI 2027 글을 정적 미러로 만든다.
 
-- Astro가 뿜은 HTML/CSS/이미지를 로컬로 내려 경로를 다시 쓴다.
-- 추적/분석 스크립트와 Astro 런타임 청크는 제거한다(오프라인에서 404가 나지 않도록).
-- 내부 링크는 원본 사이트 절대 URL로 바꾼다.
-- 맨 위에 미러 고지 배너를 넣는다.
+- Astro 산출물(CSS·이미지·파비콘)을 로컬로 내려 경로를 다시 쓴다.
+- 추적/분석 스크립트와 Astro 런타임 청크를 제거한다.
+- 내부 링크는 원문 사이트 절대 URL로, 임베드는 지연 로딩으로.
+- 헤더/푸터 브랜드를 새 로고로 교체하고 사이트 링크·저작권 문구를 정리한다.
 
     python tools/mirror.py            # source.html -> index.html
 """
@@ -17,28 +17,25 @@ SRC = ROOT / "source.html"
 OUT = ROOT / "index.html"
 ORIGIN = "https://sudoremove.com"
 
-BANNER = """<div id="mirror-note" style="position:relative;z-index:9999;background:#f3efe6;color:#2f2a22;border-bottom:1px solid #d9d2c3;font:14px/1.6 system-ui,'Malgun Gothic',sans-serif;padding:10px 16px;text-align:center">
-  이 페이지는 <a href="{origin}/knowledge/articles/ai-2027/" style="color:#8a3b12;text-decoration:underline" target="_blank" rel="noopener">sudoremove.com 원문</a>의 정적 미러입니다. 글과 그림의 저작권은 원저자와 Epoch AI(CC BY)에 있습니다.
-</div>
-""".format(origin=ORIGIN)
+HEADER_BRAND = """<a href="./" class="logo" data-astro-cid-qlfjksao><img src="./assets/logo.svg" alt="AI 2027 대조 노트" width="40" height="40" class="logo-image" data-astro-cid-qlfjksao><span class="logo-text" data-astro-cid-qlfjksao>AI 2027<span class="cursor cursor-blink" data-astro-cid-qlfjksao>_</span></span></a>"""
+
+FOOTER_BRAND = """<div class="footer-brand" data-astro-cid-35ed7um5><a href="./" class="logo" data-astro-cid-35ed7um5><img src="./assets/logo.svg" alt="AI 2027 대조 노트" width="32" height="32" class="logo-image" data-astro-cid-35ed7um5><span class="logo-text" data-astro-cid-35ed7um5>AI 2027</span></a><p class="tagline" data-astro-cid-35ed7um5>AI 2027 시나리오를 현실 사건과 대조한 기록</p></div>"""
 
 
 def rewrite(html: str) -> str:
-    # 로컬 자산으로 교체
+    # 1) 로컬 자산 경로
     html = html.replace("/_astro/index.CIvFiGjT.css", "./_astro/index.css")
     html = html.replace("/_astro/ai-2027.D9QFzXxm.css", "./_astro/ai-2027.css")
     html = html.replace('"/sudormrf.jpg"', '"./sudormrf.jpg"')
     html = html.replace('src="/assets/', 'src="./assets/')
     html = re.sub(r'srcset="([^"]*?)/assets/', r'srcset="\1./assets/', html)
 
-    # Astro 스크립트/프리로드 제거 (런타임 청크 없이 동작하도록)
+    # 2) 스크립트 정리
     html = re.sub(r'<script[^>]*src="/_astro/[^"]*"[^>]*></script>', "", html)
     html = re.sub(r'<link rel="modulepreload"[^>]*>', "", html)
+    html = re.sub(r"<script>\(function\(\)\{function c\(\).*?</script>", "", html, flags=re.S)
 
-    # Cloudflare 이메일 난독화/추적 스크립트 제거
-    html = re.sub(r'<script>\(function\(\)\{function c\(\).*?</script>', "", html, flags=re.S)
-
-    # 내부 링크 → 원본 절대 URL
+    # 3) 내부 링크 → 원문 절대 URL
     def fix(match: re.Match) -> str:
         attr, path = match.group(1), match.group(2)
         if path.startswith(("http", "#", "mailto:", "./")):
@@ -47,35 +44,43 @@ def rewrite(html: str) -> str:
 
     html = re.sub(r'(href)="(/[^"]*)"', fix, html)
 
-    # 임베드는 지연 로딩 (외부 요청이 첫 화면을 막지 않도록)
+    # 4) 임베드 지연 로딩
     def lazy(match: re.Match) -> str:
         tag = match.group(0)
-        return tag if 'loading=' in tag else tag.replace("<iframe", '<iframe loading="lazy"', 1)
+        return tag if "loading=" in tag else tag.replace("<iframe", '<iframe loading="lazy"', 1)
+
     html = re.sub(r"<iframe[^>]*>", lazy, html)
 
-    # 배너 삽입
-    html = html.replace("<body", "<body", 1)
-    if "<body" in html:
-        html = re.sub(r"(<body[^>]*>)", r"\1\n" + BANNER, html, count=1)
+    # 5) 브랜드 교체 (헤더·푸터)
+    html = re.sub(r'<a href="https://sudoremove\.com/" class="logo"[^>]*>.*?</a>',
+                  HEADER_BRAND, html, count=1, flags=re.S)
+    html = re.sub(r'<div class="footer-brand".*?</div>\s*</div>', FOOTER_BRAND + "</div>",
+                  html, count=1, flags=re.S)
+    html = re.sub(r'<div class="footer-links".*?</div>\s*(?=<!-- Social -->)', "", html, count=1, flags=re.S)
+    html = re.sub(r'<div class="footer-social".*?</div>\s*</div>', "</div>", html, count=1, flags=re.S)
+
+    # 6) 저작권 문구·파비콘
+    html = re.sub(r"<p[^>]*>&copy; 2026 sudoremove\. All rights reserved\.</p>",
+                  "<p data-astro-cid-35ed7um5>&copy; 2026 AI 2027 대조 노트</p>", html)
+    html = html.replace('<link rel="icon" type="image/jpeg" href="./sudormrf.jpg">',
+                        '<link rel="icon" type="image/svg+xml" href="./assets/logo.svg">')
+    html = html.replace('<link rel="apple-touch-icon" href="./sudormrf.jpg">',
+                        '<link rel="apple-touch-icon" href="./assets/logo.svg">')
+    html = html.replace('<meta name="robots" content="noindex">', "")
     return html
 
 
 def main() -> int:
     if not SRC.exists():
         sys.exit("source.html missing")
-    html = SRC.read_text(encoding="utf-8", errors="replace")
-    out = rewrite(html)
+    html = rewrite(SRC.read_text(encoding="utf-8", errors="replace"))
+    OUT.write_text(html, encoding="utf-8")
 
-    # 미러 고지가 두 번 들어가지 않도록
-    out = re.sub(r'(<div id="mirror-note".*?</div>\s*){2,}', r"\1", out, flags=re.S)
-
-    # 정적 미러임을 나타내는 메타
-    out = out.replace("<head>", '<head>\n<meta name="robots" content="noindex">', 1)
-
-    OUT.write_text(out, encoding="utf-8")
+    missing = [p for p in ("mirror-note", "sudormrf", "sudoremove. All rights")
+               if p in html]
     print(f"wrote {OUT} {OUT.stat().st_size / 1024:.0f} KiB")
-    print("scripts left:", len(re.findall(r"<script", out)))
-    print("local assets:", len(re.findall(r'(?:src|href)="\./', out)))
+    print("leftover branding:", missing or "none")
+    print("logo refs:", html.count("./assets/logo.svg"))
     return 0
 
 
