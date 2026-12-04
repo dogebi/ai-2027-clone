@@ -48,9 +48,17 @@
     updateThemeLabel();
   }
 
+  function localeBase() {
+    return /\/(en|cn|jp)\/?$/.test(location.pathname) ? '../' : './';
+  }
+
   function initLang() {
     document.querySelectorAll('.languages button').forEach((b) => {
-      b.addEventListener('click', () => applyLang(b.dataset.lang));
+      b.addEventListener('click', () => {
+        const code = b.dataset.lang;
+        const base = localeBase();
+        location.href = base + (code === 'ko' ? '' : code + '/');
+      });
     });
     applyLang(lang);
   }
