@@ -20,6 +20,15 @@ python tools/mirror.py     # source.html -> index.html
 python -m http.server 8260 # http://127.0.0.1:8260/
 ```
 
+## 디자인·언어
+
+`kmeans-kv-cache`(local-ai-hardware-guide 계열)의 시각 언어를 이식했습니다.
+
+- 회녹색 종이 `#ebf0ed` · 잉크 `#13212a` · 청록 `#0c746f` · 카드 `#f7faf8`, 다크 `#111b22`
+- 제목은 Georgia/Batang 세리프, 본문 system-ui, `word-break: keep-all`
+- 필형 내비, 장면(scene) 카드, 상단 읽기 진행 막대, 테마 토글
+- **KO / CN / JP / EN** 전환: 사이트 크롬(네비·버튼·안내·푸터 태그라인)이 번역되고, 본문은 한국어 원문을 그대로 둡니다(비한국어에서는 그 사실을 안내).
+
 ## 파일
 
 ```
